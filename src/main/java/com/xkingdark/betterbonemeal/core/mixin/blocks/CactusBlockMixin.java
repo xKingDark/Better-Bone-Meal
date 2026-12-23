@@ -1,91 +1,56 @@
 package com.xkingdark.betterbonemeal.core.mixin.blocks;
 
+import com.xkingdark.betterbonemeal.core.util.PlantColumns;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.block.*;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealSource;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+
 import org.jspecify.annotations.NonNull;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
-
-import java.util.ArrayList;
 
 @Mixin(CactusBlock.class)
 public abstract class CactusBlockMixin extends Block implements BonemealableBlock {
     public CactusBlockMixin(BlockBehaviour.Properties properties) {
         super(properties);
-    };
-
-    @Override
-    public boolean isValidBonemealTarget(LevelReader level, @NonNull BlockPos pos, @NonNull BlockState state) {
-        ArrayList<BlockPos> list = this.getBlocks((Level) level, pos);
-        BlockPos up = list.getLast().above();
-        int maxY = level.getMaxY();
-
-        if (!level.isEmptyBlock(up) || up.getY() >= maxY) {
-            return false;
-        }
-
-        return list.size() < 3;
     }
 
     @Override
-    public boolean isBonemealSuccess(@NonNull Level level, @NonNull RandomSource random, @NonNull BlockPos pos, @NonNull BlockState state) {
+    public boolean isValidBonemealTarget(@NonNull LevelReader level, @NonNull BlockPos pos, @NonNull BlockState state, @NonNull BonemealSource source) {
+        return PlantColumns.canGrowUp(level, pos, this);
+    }
+
+    @Override
+    public boolean isBonemealSuccess(@NonNull Level level, @NonNull RandomSource random, @NonNull BlockPos pos, @NonNull BlockState state, @NonNull BonemealSource source) {
         return true;
     }
 
     @Override
-    public void performBonemeal(ServerLevel level, @NonNull RandomSource random, BlockPos pos, @NonNull BlockState state) {
-        CactusBlock block = (CactusBlock)(Object)this;
+    public void performBonemeal(@NonNull ServerLevel level, @NonNull RandomSource random, @NonNull BlockPos pos, @NonNull BlockState state, @NonNull BonemealSource source) {
+        BlockPos above = PlantColumns.findEnd(level, pos, this, Direction.UP).above();
 
-        int height = level.getHeight();
-        for (int y = pos.getY(); y <= height; y++) {
-            BlockPos current = pos.atY(y);
-            BlockState currentState = level.getBlockState(current);
-            if (currentState.is(block)) {
-                continue;
-            }
-
-            if (!level.isEmptyBlock(current)) {
-                break;
-            }
-
-            if (random.nextDouble() <= 0.25F) {
-                level.setBlockAndUpdate(current, Blocks.CACTUS_FLOWER.defaultBlockState());
-                return;
-            }
-
-            BlockState newState = this.defaultBlockState();
-
-            level.setBlockAndUpdate(current, newState);
-            level.neighborChanged(newState, current, this, null, false);
-            break;
-        }
-    }
-
-    @Unique
-    private ArrayList<BlockPos> getBlocks(Level level, BlockPos pos) {
-        CactusBlock block = (CactusBlock)(Object)this;
-        ArrayList<BlockPos> positions = new ArrayList<>();
-
-        int x = 1;
-        while (level.getBlockState(pos.below(x)).is(block)) {
-            positions.add(pos.below(x));
-            x++;
+        if (!level.isEmptyBlock(above)) {
+            return;
         }
 
-        positions.add(pos);
-
-        int z = 1;
-        while (level.getBlockState(pos.above(z)).is(block)) {
-            positions.add(pos.above(z));
-            z++;
+        if (random.nextDouble() <= 0.25F) {
+            level.setBlockAndUpdate(above, Blocks.CACTUS_FLOWER.defaultBlockState());
+            return;
         }
 
-        return positions;
+        BlockState newState = this.defaultBlockState();
+
+        level.setBlockAndUpdate(above, newState);
+        level.neighborChanged(newState, above, this, null, false);
     }
 }
